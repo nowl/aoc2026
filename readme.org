@@ -1,0 +1,8 @@
+* Advent of Code 2026
+
+This year working through it in Common Lisp.
+
+#+begin_src bash
+  # running day 1
+  just run 1
+#+end_src
