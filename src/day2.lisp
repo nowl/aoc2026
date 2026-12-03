@@ -3,7 +3,7 @@
 #+cli
 (defparameter *lines* (read-lines-from-file "data/2.txt"))
 #-cli
-(defparameter *lines* (read-lines-from-string "vvvvvv"))
+(defparameter *lines* (read-lines-from-string "roygbvroygbvroygbv"))
 
 (defparameter *data* nil)
 (defparameter *answer* nil)
@@ -53,3 +53,37 @@
 
 (format t "part 1: ~A~%" *answer*)
 
+;; part 2
+
+(setf *data* (loop for val across (car *lines*) collect val))
+
+(defparameter *best-options-alist*
+  (loop for a in (list #\r #\o #\y #\g #\b #\v)
+	collect
+	(cons a
+	      (sort
+	       (loop for b in (list #\r #\o #\y #\g #\b #\v)
+		     collect (cons b (cost a b)))
+	       #'> :key #'cdr))))
+
+(defun find-best-in (best-list read-list)
+  (loop for b in best-list do
+    (when (member b read-list)
+      (return-from find-best-in b)))
+  (error "unreachable"))
+
+(setf *answer*
+      (loop with current = #\r
+	    with acc-cost = 0
+	    with unvisited = (copy-seq *data*)
+	    while (not (null unvisited))
+	    finally (return acc-cost)
+	    do
+	       (let* ((best-options (cdr (assoc current *best-options-alist*)))
+		      (best (find-best-in (mapcar #'car best-options) unvisited))
+		      (best-cost (cdr (assoc best best-options))))
+		 (setf acc-cost (+ best-cost acc-cost)
+		       current best
+		       unvisited (delete best unvisited :count 1)))))
+
+(format t "part 2: ~A~%" *answer*)
