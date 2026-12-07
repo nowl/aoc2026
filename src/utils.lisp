@@ -164,16 +164,48 @@
 ;; (priority-queue-find-if *test* #'(lambda (x) (eql (cadr x) 34)))
 ;; (priority-queue-remove-if *test* #'(lambda (x) (eql (cadr x) 19)))
 
-
 (defun dijkstra (adj-f start &key (test #'eql))
+  (let (;; label cost prev
+	(visited (make-hash-table :test test))
+	;; label cost prev
+	unvisited)
+    (push (list start 0 nil) unvisited)
+    (loop while (plusp (length unvisited)) do
+      (let* ((min-cost (loop with best = nil for n in unvisited
+			     finally (return best)
+			     do (when (or (null best) (< (cadr n) best))
+				  (setf best (cadr n)))))
+	     (best-unvisited (find min-cost unvisited :key #'cadr)))
+	(setf unvisited (delete (car best-unvisited) unvisited :test test :key #'car))
+	(destructuring-bind (current current-cost prev) best-unvisited
+	  (dbgm "examining: ~A" current)
+	  (setf (gethash current visited)
+		(cons current-cost
+		      (list prev)))
+	  (loop for adjacency in (funcall adj-f current) do
+	    (destructuring-bind (adj adj-cost) adjacency
+	      ;; skip if visited
+	      (unless (gethash adj visited)
+		(let ((cand-cost (+ current-cost adj-cost)))
+		  ;;(dbg (priority-queue-queue unvisited))
+		  (push (list adj cand-cost current) unvisited)
+		  ;;(dbg (priority-queue-queue unvisited))
+		  (dbg adj))))))))
+    visited))
+
+(defun dijkstra-pq (adj-f start &key (test #'eql))
   (let (;; label cost prev
 	(visited (make-hash-table :test test))
 	;; label cost prev
 	(unvisited (make-priority-queue :key #'second)))
     (priority-queue-push (list start 0 nil) unvisited)
     (loop while (plusp (priority-queue-length unvisited)) do
+      (dbgm "visited length: ~A" (hash-table-size visited))
+      (dbgm "unvisited length: ~A" (priority-queue-length unvisited))
       (destructuring-bind (current current-cost prev) (priority-queue-pop unvisited)
 	(dbgm "examining: ~A" current)
+	(priority-queue-remove-if unvisited (lambda (val)
+					      (funcall test (car val) current)))
 	(let ((existing-visited (gethash current visited)))
 	  (unless (and existing-visited (> current-cost (car existing-visited)))
 	    (setf (gethash current visited)
@@ -186,12 +218,12 @@
 	      (destructuring-bind (adj adj-cost) adjacency
 		;; skip if visited
 		(unless (gethash adj visited)
-		  ;; find adj in unvisited
 		  (let ((cand-cost (+ current-cost adj-cost)))
-		    (dbg (priority-queue-queue unvisited))
+		    ;;(dbg (priority-queue-queue unvisited))
 		    (priority-queue-push (list adj cand-cost current) unvisited)
-		    (dbg (priority-queue-queue unvisited))
-		    (dbg adj)))))))))
+		    ;;(dbg (priority-queue-queue unvisited))
+		    (dbg adj)
+		    ))))))))
     visited))
 
 (defun extract-assoc-list (dijkstra-ht)
