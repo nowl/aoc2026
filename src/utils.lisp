@@ -20,6 +20,11 @@
 
 	   #:read-lines-from-file
 	   #:read-lines-from-string
+
+	   #:fg-factor
+	   #:inverse-mat
+	   #:transpose-mat
+	   #:mult-mat
 	   ))
 
 (in-package #:aoc/utils)
@@ -358,3 +363,179 @@
 
 (defun read-lines-from-string (input)
   (ppcre:split "\\r?\\n" input))
+
+(defun copy-array (array)
+  (let* ((copy (make-array (array-dimensions array)
+                           :element-type (array-element-type array)))
+         (size (array-total-size array)))
+    (dotimes (i size copy)
+      (setf (row-major-aref copy i)
+            (row-major-aref array i)))))
+
+(defun swap-rows (m a b)
+  (loop for c below (array-dimension m 1) do
+    (let ((tmp (aref m a c)))
+      (setf (aref m a c) (aref m b c)
+	    (aref m b c) tmp))))
+
+(defun extract-first-n-rows (matrix n)
+  (let ((result (make-array (list n (array-dimension matrix 1))
+			    :element-type (array-element-type matrix))))
+    (loop for row below n do
+      (loop for col below (array-dimension matrix 1) do
+	(setf (aref result row col)
+	      (aref matrix row col))))
+    result))
+
+(defun extract-cols (matrix cols)
+  (let ((result (make-array (list (array-dimension matrix 0) (length cols))
+			    :element-type (array-element-type matrix))))
+    (loop for row below (array-dimension matrix 0) do
+      (loop for col in cols for c from 0 do
+	(setf (aref result row c)
+	      (aref matrix row col))))
+    result))
+
+(defun append-identity (matrix)
+  (let ((result (make-array (list (array-dimension matrix 0) (* 2 (array-dimension matrix 1)))
+			    :element-type (array-element-type matrix))))
+    (loop for row below (array-dimension matrix 0) do
+      (loop for col below (array-dimension matrix 1) do
+	(setf (aref result row col) (aref matrix row col)
+	      (aref result row (+ col (array-dimension matrix 1))) (if (= row col) 1 0))))
+    result))
+
+(defun extract-post-identity (matrix)
+  (let ((result (make-array (list (array-dimension matrix 0) (array-dimension matrix 0))
+			    :element-type (array-element-type matrix))))
+    (loop for row below (array-dimension matrix 0) do
+      (loop for col below (array-dimension matrix 0) do
+	(setf (aref result row col) (aref matrix row (+ col (array-dimension matrix 0))))))
+    result))
+
+(defun pivot-cols (matrix &optional (tol 1e-6))
+  ;;(format t "----~%")
+  (destructuring-bind (m n) (array-dimensions matrix)
+    (loop with mat = (copy-array matrix)
+	  with pivot-cols
+	  with pivot-row = 0
+	  for col below n
+	  finally (return (values (reverse pivot-cols)
+				  (extract-first-n-rows mat (length pivot-cols))))
+	  do
+	     ;;(format t "examining col: ~A~%" col)
+	     ;;(format t "initial: ~A~%" mat)
+	     ;; determine best row
+	     (let ((best-row
+		     (loop with best-row = pivot-row for row from (1+ pivot-row) below m do
+		       (when (> (abs (aref mat row col)) (abs (aref mat best-row col)))
+			 (setf best-row row))
+			   finally (return best-row))))
+	       (unless (< (abs (aref mat best-row col)) tol)
+		 ;;(format t "best row: ~A~%" best-row)
+		 (when (/= pivot-row best-row)
+		   (swap-rows mat pivot-row best-row)
+		   ;;(format t "after swap: ~A~%" mat)
+		   )
+		 (let ((pivot (aref mat pivot-row col)))
+		   (push col pivot-cols)
+		   ;;(format t "pivot col: ~A~%" col)
+
+		   ;; reduce rows
+		   (loop for row from 0 below m when (/= row pivot-row) do
+		     (let ((factor (/ (aref mat row col) pivot)))
+		       (loop for j from col below n do
+			 (setf (aref mat row j)
+			       (- (aref mat row j)
+				  (* factor (aref mat pivot-row j)))))))
+
+		   (let ((factor (aref mat pivot-row col)))
+		     (loop for j from col below n do
+		       (setf (aref mat pivot-row j)
+			     (/ (aref mat pivot-row j) factor))))
+		   
+		   ;;(format t "after reduce: ~A~%" mat)
+
+		   (incf pivot-row)))))))
+
+(defun inverse-mat (matrix &optional (tol 1e-6))
+  ;;(format t "----~%")
+  (assert (= (array-dimension matrix 0) (array-dimension matrix 1)))
+  (let ((mat (append-identity matrix)))
+    (destructuring-bind (m n) (array-dimensions mat)
+      (loop with pivot-row = 0
+	    for col below (array-dimension matrix 1)
+	    finally (return (extract-post-identity mat))
+	    do
+	       ;;(format t "examining col: ~A~%" col)
+	       ;;(format t "initial: ~A~%" mat)
+	       ;; determine best row
+	       (let ((best-row
+		       (loop with best-row = pivot-row for row from (1+ pivot-row) below m do
+			 (when (> (abs (aref mat row col)) (abs (aref mat best-row col)))
+			   (setf best-row row))
+			     finally (return best-row))))
+		 (unless (< (abs (aref mat best-row col)) tol)
+		   ;;(format t "best row: ~A~%" best-row)
+		   (when (/= pivot-row best-row)
+		     (swap-rows mat pivot-row best-row)
+		     ;;(format t "after swap: ~A~%" mat)
+		     )
+		   (let ((pivot (aref mat pivot-row col)))
+		     
+		     ;; reduce rows
+		     (loop for row from 0 below m when (/= row pivot-row) do
+		       (let ((factor (/ (aref mat row col) pivot)))
+			 (loop for j from col below n do
+			   (setf (aref mat row j)
+				 (- (aref mat row j)
+				    (* factor (aref mat pivot-row j)))))))
+		     
+		     (let ((factor (aref mat pivot-row col)))
+		       (loop for j from col below n do
+			 (setf (aref mat pivot-row j)
+			       (/ (aref mat pivot-row j) factor))))
+		     
+		     ;;(format t "after reduce: ~A~%" mat)
+		     
+		     (incf pivot-row))))))))
+
+;;(defparameter *test* (make-array '(3 4) :initial-contents '((1 2 0 1) (2 4 1 4) (3 6 1 5))))
+
+(defun fg-factor (matrix)
+  (multiple-value-bind (pivot-cols g-mat) (pivot-cols matrix)
+    (let ((f-mat (extract-cols matrix pivot-cols)))
+      (values f-mat g-mat))))
+
+;;(fg-factor *test*)
+
+;;(defparameter *test* (make-array '(2 2) :initial-contents '((1 2) (4 5))))
+;;(inverse-mat *test*)
+
+;;(format t "~A~%" *test*)
+
+(defun transpose-mat (matrix)
+  (destructuring-bind (m n) (array-dimensions matrix)
+    (let ((new (make-array (list n m) :element-type (array-element-type matrix))))
+      (loop for row below m do
+	(loop for col below n do
+	  (setf (aref new col row) (aref matrix row col))))
+      new)))
+
+(defun mult-mat (mat1 mat2)
+  (destructuring-bind (m1 n1) (array-dimensions mat1)
+    (destructuring-bind (m2 n2) (array-dimensions mat2)
+      (assert (= m2 n1))
+      (let ((new (make-array (list m1 n2) :element-type (array-element-type mat1))))
+	(loop for row below m1 do
+	  (loop for col below n2 do
+	    (setf (aref new row col)
+		  (loop for r below m2
+			summing
+			(* (aref mat1 row r)
+			   (aref mat2 r col))))))
+	new))))
+
+
+;;(mult-mat (inverse-mat *test*) *test*)
+
