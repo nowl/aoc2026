@@ -25,6 +25,8 @@
 	   #:inverse-mat
 	   #:transpose-mat
 	   #:mult-mat
+	   #:copy-array
+	   #:print-array
 	   ))
 
 (in-package #:aoc/utils)
@@ -371,6 +373,12 @@
     (dotimes (i size copy)
       (setf (row-major-aref copy i)
             (row-major-aref array i)))))
+
+(defun print-array (array &key (print-func #'identity))
+  (loop for row below (array-dimension array 0) do
+	(loop for col below (array-dimension array 1) do
+	      (format t "~A" (funcall print-func (aref array row col))))
+	(format t "~%")))
 
 (defun swap-rows (m a b)
   (loop for c below (array-dimension m 1) do
