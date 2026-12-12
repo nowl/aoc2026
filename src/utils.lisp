@@ -14,6 +14,7 @@
 	   #:dbg
 	   
 	   #:dijkstra
+	   #:dijkstra-pq
 	   #:count-paths-to
 	   #:extract-assoc-list
 	   #:extract-paths-to
@@ -27,6 +28,7 @@
 	   #:mult-mat
 	   #:copy-array
 	   #:print-array
+	   #:safe-aref
 	   ))
 
 (in-package #:aoc/utils)
@@ -171,33 +173,71 @@
 ;; (priority-queue-find-if *test* #'(lambda (x) (eql (cadr x) 34)))
 ;; (priority-queue-remove-if *test* #'(lambda (x) (eql (cadr x) 19)))
 
-(defun dijkstra (adj-f start &key (test #'eql))
+;; (defun dijkstra (adj-f start &key (test #'eql))
+;;   (let (;; label cost prev
+;;  	(visited (make-hash-table :test test))
+;;  	;; label cost prev
+;;  	unvisited)
+;;     (push (list start 0 nil) unvisited)
+;;     (loop while (plusp (length unvisited)) do
+;;       (let* ((min-cost (loop with best = nil for n in unvisited
+;;  			     finally (return best)
+;;  			     do (when (or (null best) (< (cadr n) best))
+;;  				  (setf best (cadr n)))))
+;;  	     (best-unvisited (find min-cost unvisited :key #'cadr)))
+;;  	(setf unvisited (delete (car best-unvisited) unvisited :test test :key #'car))
+;;  	(destructuring-bind (current current-cost prev) best-unvisited
+;;  	  (dbgm "examining: ~A" current)
+;;  	  (setf (gethash current visited)
+;;  		(cons current-cost
+;;  		      (list prev)))
+;;  	  (loop for adjacency in (funcall adj-f current) do
+;;  	    (destructuring-bind (adj adj-cost) adjacency
+;;  	      ;; skip if visited
+;;  	      (unless (gethash adj visited)
+;;  		(let ((cand-cost (+ current-cost adj-cost)))
+;;  		  ;;(dbg (priority-queue-queue unvisited))
+;;  		  (push (list adj cand-cost current) unvisited)
+;;  		  ;;(dbg (priority-queue-queue unvisited))
+;;  		  (dbg adj))))))))
+;;      visited))
+
+(defun dijkstra (adj-f start &key (test #'eql) goal astar-h)
   (let (;; label cost prev
-	(visited (make-hash-table :test test))
-	;; label cost prev
-	unvisited)
-    (push (list start 0 nil) unvisited)
+ 	(visited (make-hash-table :test test))
+ 	;; label cost prev
+ 	unvisited)
+    (push (list start nil 0 0) unvisited)
     (loop while (plusp (length unvisited)) do
       (let* ((min-cost (loop with best = nil for n in unvisited
-			     finally (return best)
-			     do (when (or (null best) (< (cadr n) best))
-				  (setf best (cadr n)))))
-	     (best-unvisited (find min-cost unvisited :key #'cadr)))
-	(setf unvisited (delete (car best-unvisited) unvisited :test test :key #'car))
-	(destructuring-bind (current current-cost prev) best-unvisited
-	  (dbgm "examining: ~A" current)
-	  (setf (gethash current visited)
-		(cons current-cost
-		      (list prev)))
-	  (loop for adjacency in (funcall adj-f current) do
-	    (destructuring-bind (adj adj-cost) adjacency
-	      ;; skip if visited
-	      (unless (gethash adj visited)
-		(let ((cand-cost (+ current-cost adj-cost)))
-		  ;;(dbg (priority-queue-queue unvisited))
-		  (push (list adj cand-cost current) unvisited)
-		  ;;(dbg (priority-queue-queue unvisited))
-		  (dbg adj))))))))
+ 			     finally (return best)
+ 			     do (when (or (null best) (< (nth 3 n) best))
+ 				  (setf best (nth 3 n)))))
+ 	     (best-unvisited (find min-cost unvisited
+				   :key (lambda (x) (nth 3 x)))))
+ 	(setf unvisited (delete (car best-unvisited) unvisited
+				:test test :key #'car))
+	;;(format t "visited length: ~A~%unvisited length: ~A~%" (hash-table-size visited) (length unvisited))
+ 	(destructuring-bind (current prev current-cost heuristic-cost) best-unvisited
+	  (declare (ignore heuristic-cost))
+ 	  ;;(format t "examining: ~A~%" best-unvisited)
+ 	  (setf (gethash current visited)
+ 		(cons current-cost
+ 		      (list prev)))
+	  (when (and goal (funcall test goal current))
+	    (return-from dijkstra visited))
+ 	  (loop for adjacency in (funcall adj-f current) do
+ 	    (destructuring-bind (adj adj-cost) adjacency
+ 	      ;; skip if visited
+ 	      (unless (gethash adj visited)
+ 		(let* ((cand-cost (+ current-cost adj-cost))
+		       (estimated-cost (+ cand-cost
+					  (or (and goal astar-h
+						   (funcall astar-h adj))
+					      0))))
+		  ;;(when (and max-cost))
+ 		  (push (list adj current cand-cost estimated-cost) unvisited)
+ 		  (dbg adj))))))))
     visited))
 
 (defun dijkstra-pq (adj-f start &key (test #'eql))
@@ -547,3 +587,8 @@
 
 ;;(mult-mat (inverse-mat *test*) *test*)
 
+(defun safe-aref (array row col)
+  (destructuring-bind (rows cols) (array-dimensions array)
+    (unless (or (< row 0) (< col 0)
+		(>= row rows) (>= col cols))
+      (aref array row col))))
