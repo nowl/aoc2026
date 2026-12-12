@@ -96,3 +96,40 @@
 		   collect (eval-paths n))))
 
 (format t "part 1: ~A~%" *answer*)
+
+;; part 2
+
+(defun map-adj (map)
+  (lambda (positions)
+    (let (results)
+      (loop for dr in '(-1 1 0 0) for dc in '(0 0 -1 1) do	
+	(loop for pos in (reverse positions) with result finally (push (list result 1) results) do
+	  (destructuring-bind (row col) pos
+	    (let ((n-r (+ row dr))
+		  (n-c (+ col dc)))
+	      (let ((adj (aref map n-r n-c)))
+		(push (if (eq adj :path)
+			  (list n-r n-c)
+			  (list row col))
+		      result)))))) 
+      (let ((orig-positions positions))
+	(setf results (remove (list orig-positions 1) results :test #'equal)))     
+      ;;(format t "adjacencies to: ~A found to be ~A~%" positions results)
+      results)))
+
+(defun eval-paths (map-num)
+  (let (path-lengths)
+    (destructuring-bind (robots shelters map) (nth map-num *data*)
+      (let ((dmap (dijkstra-pq (map-adj map) robots :test #'equal)))
+	(let ((path (extract-paths-to dmap shelters :test #'equal)))
+	  (loop for p in path do
+	    (when (> (1- (length p)) 1)
+	      (push (1- (length p)) path-lengths))))))
+    (apply #'+ path-lengths)))
+
+(setf *answer*
+      (apply #'*
+	     (loop for n below (length *data*)
+		   collect (eval-paths n))))
+
+(format t "part 2: ~A~%" *answer*)

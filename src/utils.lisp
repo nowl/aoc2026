@@ -14,6 +14,7 @@
 	   #:dbg
 	   
 	   #:dijkstra
+	   #:dijkstra-pq
 	   #:count-paths-to
 	   #:extract-assoc-list
 	   #:extract-paths-to
